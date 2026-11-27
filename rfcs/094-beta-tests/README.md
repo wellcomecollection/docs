@@ -143,10 +143,10 @@ The function keeps two cookies of its own on the visitor's browser. Neither is p
 
 | Cookie | Contents | Purpose |
 | --- | --- | --- |
-| `wc_ab_bucket` | A random whole number from 0 to 9999 | A stable input for assignment that is shared by many visitors, so it does not identify one |
-| `wc_ab` | One entry per running test: test id, version, and cohort (`variant`, `control` or `outside`) | The record of what the visitor was assigned and under which percentages |
+| `beta_bucket` | A random whole number from 0 to 9999 | A stable input for assignment that is shared by many visitors, so it does not identify one |
+| `beta_tests` | One entry per running test: test id, version, and cohort (`variant`, `control` or `outside`) | The record of what the visitor was assigned and under which percentages |
 
-`wc_ab` is a single cookie that holds an entry for every running test. Each entry is the test id, the version and the cohort joined by colons, and entries are separated by a vertical bar. A visitor who is in two tests and outside a third has, for example, `wc_ab=newTags:2:variant|searchFilters:1:control|imageSidebar:1:outside`. The function writes it and the webapp reads it.
+`beta_tests` is a single cookie that holds an entry for every running test. Each entry is the test id, the version and the cohort joined by colons, and entries are separated by a vertical bar. A visitor who is in two tests and outside a third has, for example, `beta_tests=newTags:2:variant|searchFilters:1:control|imageSidebar:1:outside`. The function writes it and the webapp reads it.
 
 One cookie could hold the bucket number as well. They are kept apart because the bucket number never changes, while the list is rewritten as tests start and finish. A list that cannot be parsed is discarded and rebuilt from the hash, and the visitor keeps their bucket number.
 
@@ -155,9 +155,9 @@ A test has a version number that increases by one whenever its percentages chang
 For each running test, on each request:
 
 1. If the request carries a personal `toggle_ID` cookie for the test, leave it alone and stop.
-2. If the visitor has an entry for the test in `wc_ab`, use it. The exception is an `outside` entry made under an earlier version, which is assigned again.
+2. If the visitor has an entry for the test in `beta_tests`, use it. The exception is an `outside` entry made under an earlier version, which is assigned again.
 3. Otherwise hash the test id together with the visitor's bucket number, and take two numbers from the hash. The first is compared with the enrolment to decide whether the visitor is in the test. The second is compared with the split to decide which version they get. Including the test id in the hash keeps different tests independent of each other.
-4. Add an entry to `wc_ab` recording the cohort (`variant`, `control` or `outside`) and the version in force.
+4. Add an entry to `beta_tests` recording the cohort (`variant`, `control` or `outside`) and the version in force.
 5. Set `toggle_ID` on the request to `true` or `false` for visitors in the test, and remove it for visitors who are outside.
 
 A visitor who is outside the test has an entry that says so, which is how they are reported to GA. Their entry is assigned again when the version changes, so that a rise in enrolment, such as the end of a safety ramp, can bring them into the test. The hash is deterministic, so a visitor who is still outside after that stays outside. Visitors recorded as variant or control keep their entry whatever the version.
@@ -232,7 +232,7 @@ Each command reads the published `tests.json`, records the change with a timesta
 
 A ready test is listed in `toggles.json`, so the webapp accepts its cookie and the variant can be checked on staging and production before any visitor is enrolled.
 
-Finishing records the decision and the time, removes the test from the KeyValueStore, and removes it from the list in `toggles.json`. About a minute later the function stops setting `toggle_ID` for it, so every visitor gets the control version, and the function drops the test's entry from each visitor's `wc_ab` cookie on their next request. Because it takes effect that quickly and needs no deploy, finishing with a decision of `drop` is also how a feature is rolled back in a hurry if it turns out to be broken.
+Finishing records the decision and the time, removes the test from the KeyValueStore, and removes it from the list in `toggles.json`. About a minute later the function stops setting `toggle_ID` for it, so every visitor gets the control version, and the function drops the test's entry from each visitor's `beta_tests` cookie on their next request. Because it takes effect that quickly and needs no deploy, finishing with a decision of `drop` is also how a feature is rolled back in a hurry if it turns out to be broken.
 
 The decision is one of three.
 
@@ -252,7 +252,7 @@ The value changes in four ways.
 
 - Each entry names the cohort in words. A visitor in the variant of one test, the control of another and outside a third has `newTags.v2.variant,searchFilters.v1.control,imageSidebar.v1.outside`. Today the control is marked with a leading `!`, as in `newTags,!searchFilters`, and visitors outside a test are not reported at all. The analyst asked for the cohort to be named. Existing report filters need updating for the new format.
 - Each entry gains the test's version, which identifies the analysis period.
-- The entries for tests are built in the browser from the `wc_ab` cookie. They are not rendered into the page, because a cached page is shared by visitors assigned under different versions, and visitors outside a test share a cached page with visitors who have not consented.
+- The entries for tests are built in the browser from the `beta_tests` cookie. They are not rendered into the page, because a cached page is shared by visitors assigned under different versions, and visitors outside a test share a cached page with visitors who have not consented.
 - A test is left out of the value when the browser holds its own `toggle_ID` cookie for it, so staff previews are left out of results.
 
 The value only lists a test on the pages it covers, which the webapp knows from the test's paths in `toggles.json`. A visitor who is assigned to a test but never reaches a page it covers sends no events that carry it.
@@ -285,7 +285,7 @@ Either way the release goes to everyone at once. This RFC does not propose relea
 
 ### Consent
 
-A visitor is only enrolled in tests once they have accepted analytics cookies. The Digital Experience team and the analyst agreed this position in review. The function reads the consent cookie that our consent banner sets, which is already part of the cache key. Visitors who have not consented see the control version and are given neither `wc_ab_bucket` nor `wc_ab`. If consent is withdrawn, the viewer-response function removes both cookies. A visitor's first page view usually happens before they have answered the banner, so they are enrolled from their next request after accepting.
+A visitor is only enrolled in tests once they have accepted analytics cookies. The Digital Experience team and the analyst agreed this position in review. The function reads the consent cookie that our consent banner sets, which is already part of the cache key. Visitors who have not consented see the control version and are given neither `beta_bucket` nor `beta_tests`. Both are on the consent banner's analytics list, because it deletes cookies it does not know about when it loads. If consent is withdrawn, the viewer-response function removes both cookies. A visitor's first page view usually happens before they have answered the banner, so they are enrolled from their next request after accepting.
 
 We considered enrolling every visitor under the statistical purposes exception to the consent rule. The ICO's [guidance on storage and access technologies](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-the-use-of-storage-and-access-technologies/what-are-the-exceptions/) lists A/B testing as an example likely to meet that exception, so the two cookies could probably be set without consent if visitors were told about them and could object. We are not proposing it, for two reasons.
 
@@ -348,8 +348,8 @@ A page of its own for tests is recorded under [A tests page on the dashboard](#a
 | "Raising the percentage only adds visitors" ([#13785](https://github.com/wellcomecollection/wellcomecollection.org/issues/13785)) | Percentages are not raised, apart from an optional safety ramp at the start. Where enrolment does rise, nobody already enrolled is removed or moved. | The guarantee the criterion wants holds. The routine raising does not happen. |
 | A rollout raised to 100% becomes the public default ([#13785](https://github.com/wellcomecollection/wellcomecollection.org/issues/13785), [#13836](https://github.com/wellcomecollection/wellcomecollection.org/issues/13836)) | A test ends with a decision. If it is to ship, the flag's public value is changed and the test is finished. | Reaching everyone is a release decision that follows the test. It is not the last step of a dial. |
 | Visitors in a rollout see a beta label ([#13821](https://github.com/wellcomecollection/wellcomecollection.org/issues/13821)) | A feature may carry a beta label, which is added in the work on that feature. The mechanism has no part in it. | The Digital Experience team decided this in review. Where there is a label, a difference between the groups describes the labelled feature. See [The beta label](#the-beta-label). |
-| The dashboard keeps a copy of the hash to say whether this browser is in ([#13786](https://github.com/wellcomecollection/wellcomecollection.org/issues/13786#issuecomment-6820850777)) | The assignment is stored in the `wc_ab` cookie, which the dashboard can read. | The assignment is stored anyway. Reading it avoids two implementations of the hash that could drift apart. |
-| The dashboard shows the percentage, what this browser is seeing, and when changes happened ([#13837](https://github.com/wellcomecollection/wellcomecollection.org/issues/13837)) | No new dashboard page. `tests.json` holds the percentages and the history, and the browser's cohort is in the `wc_ab` cookie. | The Digital Experience team would rather not add a dashboard page now. See [A tests page on the dashboard](#a-tests-page-on-the-dashboard). |
+| The dashboard keeps a copy of the hash to say whether this browser is in ([#13786](https://github.com/wellcomecollection/wellcomecollection.org/issues/13786#issuecomment-6820850777)) | The assignment is stored in the `beta_tests` cookie, which the dashboard can read. | The assignment is stored anyway. Reading it avoids two implementations of the hash that could drift apart. |
+| The dashboard shows the percentage, what this browser is seeing, and when changes happened ([#13837](https://github.com/wellcomecollection/wellcomecollection.org/issues/13837)) | No new dashboard page. `tests.json` holds the percentages and the history, and the browser's cohort is in the `beta_tests` cookie. | The Digital Experience team would rather not add a dashboard page now. See [A tests page on the dashboard](#a-tests-page-on-the-dashboard). |
 | Every visitor has a position, and is in if it falls within the percentage ([#13785](https://github.com/wellcomecollection/wellcomecollection.org/issues/13785)) | Only visitors who have accepted analytics cookies are enrolled. | Enrolling a visitor stores something on their device. See [Consent](#consent). The tickets do not discuss consent. |
 
 ### What the tickets ask for that this proposal provides
@@ -419,7 +419,7 @@ We could report tests with a new `experience_impression` event carrying an `exp_
 
 ### Assign by hash alone, with no stored assignment
 
-Without the `wc_ab` record, a visitor's cohort would be recomputed from the hash on every request. That is simpler and needs one fewer cookie. An exceptional change to a test's split would then move some visitors from one version to the other, and the value sent to GA would have no record of the period a visitor was assigned in. Analysing a test by period depends on that record.
+Without the `beta_tests` record, a visitor's cohort would be recomputed from the hash on every request. That is simpler and needs one fewer cookie. An exceptional change to a test's split would then move some visitors from one version to the other, and the value sent to GA would have no record of the period a visitor was assigned in. Analysing a test by period depends on that record.
 
 ### A tests page on the dashboard
 
