@@ -6,7 +6,7 @@ Wellcome Collection is migrating its library management system from Sierra to Fo
 
 An earlier draft of this RFC proposed minting catalogue-style identifiers at ingest through a secured extension to the Identifiers API. The review discussion on this RFC's pull request reversed that proposal; this version records the agreed direction and the reasoning. See [Alternatives considered](#alternatives-considered) for the rejected designs.
 
-**Last modified:** 2026-11-26T12:00:00+00:00
+**Last modified:** 2026-12-04T15:00:00+00:00
 
 **Related RFCs:**
 
@@ -15,7 +15,7 @@ An earlier draft of this RFC proposed minting catalogue-style identifiers at ing
 - [RFC 081: Identifiers in iiif-builder: beyond the B number](../081-identifiers-in-iiif-builder/README.md): the DDS identity service. Its structural constraints shape the form of the new preservation identifier, but it is no longer a blocking gate on the ingest path.
 - [RFC 085: Identifiers of and within IIIF resources after the migration](../085-IIIF-Identities-and-Migration/README.md): proposes that canonical IIIF URIs move to the Work id (open in [PR #143](https://github.com/wellcomecollection/docs/pull/143)). The decision recorded here inverts that position; amending RFC 085 is a named deliverable of this RFC (see [Next steps](#next-steps)).
 - [RFC 088: Migrating identity, requesting and items APIs from Sierra to FOLIO](../088-folio-identity-requesting-migration/README.md): the wider identity and requesting half of the same Sierra to Folio migration.
-- [RFC 090: CMS to LMS Sync](../090-axiell-folio-sync/README.md): the Axiell to Folio sync. Visual and AV material reaches Folio through it as Inventory-native stubs, and the stub design that gives them a Folio-assigned HRID and the identifiers Goobi's lookup needs is recorded there (see [Axiell material through the sync](#axiell-material-through-the-sync)).
+- [RFC 090: CMS to LMS Sync](../090-axiell-folio-sync/README.md): the Axiell to Folio sync. Archive records reach Folio through it as Inventory-native stubs with a Folio-assigned HRID, and visual and AV material will follow. The stub design, including the identifiers Goobi's lookup needs, is recorded there (see [Axiell material through the sync](#axiell-material-through-the-sync)).
 - [RFC 092: Keeping digitised archive material connected after Sierra](../092-digitised-archive-links/README.md): the archive-side companion. Digitised archive material merges into a CALM (later Axiell) target rather than a Sierra or Folio one, and keeps its METS link through a b number on the Axiell record with no Folio record involved. The merge-behaviour notes in this RFC describe library material.
 - RFC 002: Archival storage, <https://docs.wellcomecollection.org/developers/rfcs/002-archival_storage>.
 
@@ -38,6 +38,7 @@ An earlier draft of this RFC proposed minting catalogue-style identifiers at ing
   - [Post-migration merge candidate](#post-migration-merge-candidate)
   - [METS works keep their own id](#mets-works-keep-their-own-id)
   - [The form of the new preservation identifier](#the-form-of-the-new-preservation-identifier)
+  - [The multi-volume suffix convention](#the-multi-volume-suffix-convention)
   - [DDS and DLCS changes](#dds-and-dlcs-changes)
   - [Where each identifier lives after migration](#where-each-identifier-lives-after-migration)
   - [Axiell material through the sync](#axiell-material-through-the-sync)
@@ -222,10 +223,10 @@ sequenceDiagram
     Goobi->>Goobi: Preservation identifier P = the instance HRID
     Goobi->>Folio: Fetch the instance's MARC
     Folio-->>Goobi: MARC (stored for migrated records, generated for stubs)
-    Goobi->>Goobi: 001 and 907 = P, package id = P, METS record identifier = folio-id
+    Goobi->>Goobi: 001 and 907 = P, package id = P, METS record identifier = P
     Goobi->>Storage: Ingest (space=digitised, externalIdentifier=P)
     Storage-->>Pipeline: registered_bag_notification (externalIdentifier=P)
-    Pipeline->>Pipeline: Transformer emits mets/folio-id identity + folio-instance/folio-id merge candidate
+    Pipeline->>Pipeline: Transformer emits mets/P identity + folio-instance-hrid/P merge candidate
     Pipeline->>Pipeline: id_minter mints canonical ids downstream, exactly as today
     Pipeline->>Public: METS work merged onto Folio work, IIIF location folded on
     Storage-->>IIIF: Package available (keyed by P)
@@ -247,21 +248,23 @@ For **cross-migration ingest** we:
 - Reuse the old b-number as the storage `externalIdentifier`, and
 - Keep emitting `sierra-system-number/<old-b-number>` as the METS merge candidate.
 
-That means **this path needs no change to the METS transformer** (`MetsMergeCandidate.scala`): a reused b-number still matches the Sierra system-number regex and emits `sierra-system-number/<b-number>` exactly as today. Because the predecessor relationship (RFC 083) keeps the old b-number resolving to the existing canonical id, the merge join key still lands on the right work. The storage version history is preserved because the bag identifier is unchanged. The post-migration path does add a `folio-instance` branch to the transformer (see [Post-migration merge candidate](#post-migration-merge-candidate)), but that branch is gated on the record identifier, so a cross-migration item carrying a b-number never reaches it; routing cross-migration through it instead would change the merge logic that governs whether digitised content reaches the public work, for no benefit over reusing the b-number.
+That means **this path needs no change to the METS transformer** (`MetsMergeCandidate.scala`): a reused b-number still matches the Sierra system-number regex and emits `sierra-system-number/<b-number>` exactly as today. Because the predecessor relationship (RFC 083) keeps the old b-number resolving to the existing canonical id, the merge join key still lands on the right work. The storage version history is preserved because the bag identifier is unchanged. The post-migration path does add a `folio-instance-hrid` branch to the transformer (see [Post-migration merge candidate](#post-migration-merge-candidate)), but that branch is gated on the record identifier, so a cross-migration item carrying a b-number never reaches it; routing cross-migration through it instead would change the merge logic that governs whether digitised content reaches the public work, for no benefit over reusing the b-number.
 
 This holds even though the target becomes a Folio work after migration. The METS work keeps emitting `sierra-system-number/<b-number>`, the id_minter keeps resolving that b-number to the existing canonical id through the predecessor link, and the matcher keeps graphing by shared canonical id. The one piece that does need updating is the merger's target selection, which is currently coupled to Sierra predicates (`TargetPrecedence.scala`, `WorkPredicates.scala`, `ItemsRule.scala`); it needs a `FolioInstance` predicate added so a Folio work can be picked as a target and the METS location folded onto it. See [Merge behaviour after migration](#merge-behaviour-after-migration).
 
 Reuse applies whether or not the item was digitised before the migration. A record with a b-number predecessor that is digitised for the first time after migration still uses the b-number as its preservation identifier: it costs nothing, keeps the transformer untouched, and gives iiif-builder an identifier form it already understands.
 
-For **post-migration ingest** there is no predecessor. Goobi assigns a new preservation identifier `P`, passes `P` to Goobi as the package id, and puts the Folio id in the METS record identifier. The next sections set out the mechanics.
+For **post-migration ingest** there is no predecessor. Goobi takes the instance HRID as the new preservation identifier `P` and uses it as both the package id and the METS record identifier. The next sections set out the mechanics.
 
 ### Post-migration merge candidate
 
-For post-migration ingest the target is a Folio work and there is no b-number to match on, so the METS work must emit a `folio-instance/<folio-id>` merge candidate. We carry the Folio id in the METS record identifier, the same dual role the b-number plays today: it drives both the METS work's own identity (`mets/<folio-id>`) and the merge candidate (`folio-instance/<folio-id>`). No extra METS field is needed.
+For post-migration ingest the target is a Folio work and there is no b-number to match on, so the METS work must emit a merge candidate that names the Folio instance. The METS record identifier is the HRID, which gives it the same dual role the b-number plays today: it drives both the METS work's own identity (`mets/<hrid>`) and the merge candidate (`folio-instance-hrid/<hrid>`). No extra METS field is needed.
 
-This needs a transformer change. `MetsMergeCandidate` today emits `sierra-system-number` for a b-number and otherwise falls back to `calm-ref-no`; it gains a `folio-instance` branch for record identifiers in the Folio id form, with the `calm-ref-no` fallback retained for archival refs. The branching is by shape, which is one of the constraints on identifier forms in [The form of the new preservation identifier](#the-form-of-the-new-preservation-identifier). `MetsData` builds the `mets/<folio-id>` own-identity as it builds `mets/<b-number>` today.
+The candidate is on the HRID and not on `folio-instance`, because the pipeline identifies a Folio work by its instance UUID (`folio-instance/<uuid>`) and the METS transformer has no way to turn an HRID into a UUID. The Folio transformer already carries the HRID as an identifier of type `folio-instance-hrid` and emits it as a merge candidate for this purpose (catalogue-pipeline#3836), so the two works meet on the HRID.
 
-The merge runs through the merge candidate, not by the two works sharing a canonical id. The METS work has its own canonical id (see next section); its `folio-instance/<folio-id>` candidate resolves to the Folio work's own canonical id, which is the public Work id; the matcher connects them through that resolved id; the merger redirects the METS work onto the Folio work. The Folio-target merger changes in [Merge behaviour after migration](#merge-behaviour-after-migration) are what let the merger select the Folio work and fold the IIIF location on.
+The METS side needs a transformer change. `MetsMergeCandidate` today emits `sierra-system-number` for a b-number and otherwise falls back to `calm-ref-no`; it gains a `folio-instance-hrid` branch for record identifiers in the HRID form, with the `calm-ref-no` fallback retained for archival refs. The branching is by shape, which is one of the constraints on identifier forms in [The form of the new preservation identifier](#the-form-of-the-new-preservation-identifier). `MetsData` builds the `mets/<hrid>` own-identity as it builds `mets/<b-number>` today.
+
+The merge runs through the merge candidate, not by the two works sharing a canonical id. The METS work has its own canonical id (see next section), the matcher connects it to the Folio work through the HRID both name, and the merger redirects the METS work onto the Folio work. The Folio-target merger changes in [Merge behaviour after migration](#merge-behaviour-after-migration) are what let the merger select the Folio work and fold the IIIF location on.
 
 ### METS works keep their own id
 
@@ -273,24 +276,44 @@ Nothing about that minting changes. The pipeline id_minter mints the METS work's
 
 For wholly new items something has to be assigned. These strings become public, permanent, cited URLs, S3 keys, METS filenames, JP2 filenames and DLCS references, and they can never be renamed or reused.
 
-**The proposal is the Folio instance HRID**, e.g. `in00012345`, with the Axiell ref keeping its role for born-digital material. Archive material digitised through Goobi after Sierra takes the same form as everything else on that path: the HRID of the Folio stub the RFC 090 sync creates, or the b-number the stub carries as predecessor where one exists. The review discussion has supported this form and the rest of this RFC is written on that assumption. What remains is confirmation with digital production and the pipeline team, and agreeing the multi-volume suffix convention below.
+**The proposal is the Folio instance HRID**, e.g. `in00012345`, with the Axiell ref keeping its role for born-digital material only. Archive material digitised through Goobi after Sierra takes the same form as everything else on that path: the HRID of the Folio stub the RFC 090 sync creates, or the b-number the stub carries as predecessor where one exists. Nothing that goes through Goobi is keyed on an Axiell ref (digital production confirmed this on 2026-12-04), so the record has to have a stub before it is digitised (see [Axiell material through the sync](#axiell-material-through-the-sync)). The review discussion has supported this form and the rest of this RFC is written on that assumption. What remains is confirmation with digital production and the pipeline team, and agreeing the multi-volume suffix convention below.
 
 The requirements come from the review discussion and the DDS-side review of it. The HRID meets all of them:
 
 - **Unique forever and never reused.** Folio assigns the HRID when the instance is created, so it is already present in the record the ingest app reads and costs no extra service call.
 - **Frozen at ingest.** A future migration must not touch it; the predecessor mechanism (RFC 083) is how a future system inherits it, exactly as Folio is inheriting b-numbers now. The apparent objection, that embedding an LMS id repeats the b-number problem, does not hold under this design: the b-number pain was identity coupling to a live system, whereas an identifier frozen at ingest is inherited rather than replaced. The id is a permanent name whose origin happens to be legible, not a live foreign key.
 - **Path-element safe and case-stable, lowercase from birth.** It is stamped into S3 keys, METS filenames, IIIF URIs and DLCS string references on day one, upstream of any service. `in00012345` is lowercase alphanumeric with no separators. The one accepted risk in the DDS identity service today is CALM ref case-collision on a lowercased key, and a new scheme should not inherit it.
-- **Distinguishable from the b-number regex and from CALM refs.** The METS transformer picks between `sierra-system-number`, `folio-instance` and `calm-ref-no` by inspecting the record identifier, with no service call available in the transform path, so this one is a hard requirement rather than a convenience. The `in` prefix and digit tail satisfy it.
+- **Distinguishable from the b-number regex and from CALM refs.** The METS transformer picks between `sierra-system-number`, `folio-instance-hrid` and `calm-ref-no` by inspecting the record identifier, with no service call available in the transform path, so this one is a hard requirement rather than a convenience. The `in` prefix and digit tail satisfy it.
 - **Distinct from the catalogue Work id scheme** (8 chars of `[2-9a-z]` minus `o,i,l,1`). The HRID is the wrong length and alphabet, so it satisfies this too. How much weight this deserves is under discussion: it lets the DDS classify identifiers cheaply and preserves the debugging property that a storage id and a work id can never be confused, but the DDS could instead resolve by lookup and persist the answer. Choosing the HRID makes the question moot either way.
-- **A defined multi-volume suffix convention.** Goobi stamps `<id>_0002`-style suffixes into METS and JP2 names for multi-volume items. `in00012345_0002` splits unambiguously into package id and volume suffix and does not collide with CALM refs written with underscores (`PPCRI_A_1`), but the convention still has to be written down, because Goobi stamps it into filenames on day one and nothing downstream can correct it afterwards.
+- **A defined multi-volume suffix convention.** Goobi stamps `<id>_0002`-style suffixes into METS and JP2 names for multi-volume items. `in00012345_0002` splits unambiguously into package id and volume suffix and does not collide with CALM refs written with underscores (`PPCRI_A_1`), but the convention still has to be written down, because Goobi stamps it into filenames on day one and nothing downstream can correct it afterwards. The proposed convention is in [The multi-volume suffix convention](#the-multi-volume-suffix-convention).
 
 The HRID has a further structural benefit. The storage `externalIdentifier` and the METS record identifier become the same string again, restoring the property both have today with the b-number and collapsing open question 2.
 
 Two alternatives were considered and are not preferred. **A dedicated scheme** (a short prefix plus a random lowercase string) is maximally decoupled and easy to make shape-distinct, but it is opaque to the digital production staff who handle packages between digitisation and preservation, and it reintroduces the divergence between `externalIdentifier` and record identifier. **A UUID** is trivially unique and safe, but hostile in filenames and URLs, opaque, and also divergent.
 
+### The multi-volume suffix convention
+
+Digirati proposed on platform#6936 that an HRID package follows the convention b-number packages use today, with the HRID in the b-number's place. Digital production and Intranda have still to agree it.
+
+| | Today | With an HRID |
+| --- | --- | --- |
+| Package | `b30413552` | `in00012345` |
+| Volume (manifestation) | `b30413552_0001` | `in00012345_0001` |
+| Issue within a volume | `b19974760_233_0024` | `in00012345_0001_0003` |
+| Image, single-volume package | `b28855541_0001.jp2` | `in00012345_0001.jp2` |
+| Image within a volume | `b30413552_0001_0009.jp2` | `in00012345_0001_0009.jp2` |
+
+- The underscore is the only separator. The package id is everything before the first underscore, the second part is the volume, and a third part, where there is one, is the issue.
+- The package id contains no underscore and no slash, which `in` plus digits satisfies.
+- Identifiers are lowercase as Goobi stamps them, and nothing downstream normalises case.
+- Each suffix part is digits. iiif-builder treats a part as an opaque string and widths vary today, so four digits, zero-padded, is the convention for new HRID packages.
+- METS keeps the anchor-and-volumes structure: `<hrid>.xml` links `<hrid>_0001.xml`, `<hrid>_0002.xml` and so on.
+
+The convention applies to new packages only. Anything reprocessed under a reused b-number keeps its existing names. Digital production do not expect archive or visual material to have multiple manifestations, and AV would be handled differently (2026-12-04), so the volume and issue parts are expected on Folio-catalogued material.
+
 ### DDS and DLCS changes
 
-iiif-builder today infers source system, generator and storage space from identifier shape: a b-number means Sierra, Goobi and the `digitised` space, anything else means CALM, Archivematica and `born-digital`. A new preservation identifier form breaks that inference, and post-migration even a ref-shaped identifier is ambiguous on its own, because an Axiell-catalogued item digitised through Goobi lands in `digitised` while a born-digital sibling lands in `born-digital`.
+iiif-builder today infers source system, generator and storage space from identifier shape: a b-number means Sierra, Goobi and the `digitised` space, anything else means CALM, Archivematica and `born-digital`. A new preservation identifier form breaks that inference: the HRID has to be recognised as a Goobi package in the `digitised` space, with volume and issue parts split as they are for a b-number. Because Goobi never keys a package on an Axiell ref, a ref-shaped identifier keeps its single meaning of born-digital material from Archivematica, and iiif-builder never has to tell a ref with a volume suffix apart from a longer ref.
 
 This is a much smaller problem than the full [RFC 081](../081-identifiers-in-iiif-builder/README.md) programme, and it is not a gate on this RFC's ingest paths. The DDS identity service already persists identities in its own table, and the facts the parser currently guesses all have authoritative sources at hand: the workflow message origin supplies the generator at ingest, a storage-service probe validates the space, and the Identifiers API resolves any known source identifier to its canonical id and labelled siblings. Shape-based inference shrinks to shape-based candidate generation, paid once per identifier. What remains genuinely local to the DDS is sub-package structure (volume suffixes, canvas naming), which no registry will ever answer, and which the suffix convention above is designed to keep trivial.
 
@@ -302,19 +325,29 @@ Post-migration, with the recommended scheme (P = the Folio HRID):
 
 | Identifier | What it is | Used for |
 | --- | --- | --- |
-| `folio-id` | The Folio instance id, carried in the METS record identifier | Drives the METS own-identity and the merge candidate, the dual role the b-number plays today |
-| `P` | The preservation identifier, assigned at ingest | Package handle: storage `externalIdentifier`, METS and JP2 naming, DLCS asset ids, canonical IIIF URI `/presentation/P` |
-| `mets/<folio-id>` | The METS work's source identity | Mints (downstream, as today) the METS work's own canonical id |
-| `folio-instance/<folio-id>` | The Folio work's source identity, and the METS merge candidate | Resolves to the public Work id; this is the merge join |
-| Public Work id | The Folio work's own canonical id | The public-facing catalogue work at `/works/{workId}`; `/presentation/{workId}` redirects to `/presentation/P` |
+| `P` | The preservation identifier, the instance HRID, also carried in the METS record identifier | Package handle: storage `externalIdentifier`, METS and JP2 naming, DLCS asset ids, canonical IIIF URI `/presentation/P`. In the METS it drives the own-identity and the merge candidate, the dual role the b-number plays today |
+| `mets/<hrid>` | The METS work's source identity | Mints (downstream, as today) the METS work's own canonical id |
+| `folio-instance-hrid/<hrid>` | The merge candidate the METS work and the Folio work both emit | The two works meet on it; this is the merge join |
+| `folio-instance/<uuid>` | The Folio work's source identity, keyed on the instance UUID | Mints the public Work id for Folio-catalogued material |
+| Public Work id | The Folio work's own canonical id, or the Axiell work's for Axiell-catalogued material | The public-facing catalogue work at `/works/{workId}`; `/presentation/{workId}` redirects to `/presentation/P` |
 
-For cross-migration the same shape holds with the b-number as both `P` and the record identifier, and `sierra-system-number` in place of `folio-instance`, with no transformer change.
+For cross-migration the same shape holds with the b-number as both `P` and the record identifier, and `sierra-system-number` in place of `folio-instance-hrid`, with no transformer change.
 
 ### Axiell material through the sync
 
-Visual material and AV are catalogued in Axiell Collections and synced to Folio (platform#6697, answered 2026-09-09). They reach Folio through the RFC 090 sync as Inventory-native stubs. With the sync change recorded in RFC 090, Folio assigns each stub an instance HRID from the shared `in` sequence and the stub carries the Axiell GUID, reference number, object number and any predecessor b-number as searchable identifiers, so Goobi's lookup serves these items with the same rule: the b-number where there is a predecessor, the HRID otherwise. The stub's instance type and a stub marker let Goobi set the MARC leader so Goobi chooses the right document type. Digitised archive material keeps the Axiell ref as today, and born-digital material is unchanged.
+Everything catalogued in Axiell Collections that is digitised through Goobi is keyed on the HRID of its Folio stub, or on the b-number the stub carries where there is a predecessor. That covers archive material now, and visual material and AV once they are catalogued in Axiell and synced (platform#6697, answered 2026-09-09, and confirmed by collections information on 2026-11-27 in platform#6944). Born-digital material goes through Archivematica and keeps the Axiell ref, unchanged.
 
-Two preconditions sit outside this RFC. The sync change itself, and the Axiell OAI feed being widened from the `archivecatalogue` dataset to the `museum` and `film` datasets where this material will land (platform#6460; verified on the production endpoint on 2026-10-13 that neither dataset is in the feed), followed by a full reharvest. The Sierra to Axiell migrations are estimated for January 2027 (visual) and March 2027 (AV), so Goobi's lookup serves Folio-mastered books first and Axiell material when those land.
+The RFC 090 sync writes a stub (an Inventory-native instance, holdings and item) for an Axiell record that is item-level and has its harvest flag set. Folio assigns the stub an instance HRID from the shared `in` sequence, and the stub's instance id is the Axiell GUID (platform#6805). An archive record that is above item level, or not flagged for harvest, has no stub and so no HRID, and it has to be flagged and synced before Goobi can create a process for it. Whether records above item level are ever digitised as a unit is an open question (see [Open questions](#open-questions)).
+
+Three parts of the stub design in RFC 090 are not built yet, and are tracked in platform#6771:
+
+- The stub carries only the Axiell object number as a searchable identifier. The Axiell GUID, the reference number and any predecessor b-number follow in platform#6946. Until then Goobi can resolve a stub by HRID or object number, and cannot apply the predecessor rule to it.
+- Every stub has the instance type `text`. A type per Axiell category (platform#6947), with the stub marker, is what lets Goobi set the MARC leader and choose the right document type. The marker in the code is the instance status "Synched by Axiell".
+- The sync selects archive records only. Selecting museum and film records is platform#6948, after a check of their record shapes (platform#6945).
+
+Visual and AV material also waits on the Axiell OAI feed being widened from the `archivecatalogue` dataset to the `museum` and `film` datasets where it will land (platform#6770; verified on the production endpoint on 2026-10-13 that neither dataset is in the feed), followed by a full reharvest. Collections information expect the visual and AV migrations to run together, with first data before the end of 2026 and validation from January to March 2027, so Goobi's lookup serves Folio-mastered books and archive stubs first and visual and AV material when those land.
+
+In the catalogue the stub is not the public work. The Axiell work is, and it names its stub with a `folio-instance/<guid>` merge candidate so the Folio stub work merges into it (catalogue-pipeline#3935). A METS work keyed on a stub's HRID therefore reaches the public work in two steps: it meets the stub work on the HRID, and the stub work merges into the Axiell work. A stub that is suppressed from discovery, as unpublished records are (platform#6941), is a deleted work in the pipeline, so its METS work has nothing visible to merge into until the record is published.
 
 ### Worked examples
 
@@ -343,24 +376,27 @@ Concrete identifier strings at every layer, for the four permutations. Work ids 
 | Storage | `digitised/in00012345/v1` |
 | METS file / images | `in00012345.xml`, `in00012345_0001.jp2` |
 | METS record identifier | `in00012345` |
-| Merge candidate | `folio-instance/in00012345` |
+| Merge candidate | `folio-instance-hrid/in00012345` |
 | Public Work id | `abcd3456` (newly minted, downstream) |
 | Canonical manifest | `/presentation/in00012345` |
 | Redirects | `/presentation/abcd3456` redirects to `/presentation/in00012345`; the work page is `/works/abcd3456` |
 
-**Digitised, post-migration, Axiell-catalogued.** An archival item digitised through Goobi. Before the migration this item would have been given a b-number; now the ref plays the preservation identifier role, as it already does for born-digital.
+**Digitised, post-migration, Axiell-catalogued.** An archival item digitised through Goobi. Before the migration this item would have been given a b-number through the CALM to Sierra harvest; now the HRID of its Folio stub plays that role. The ref stays on the Axiell record and in Goobi's process title, and is not part of any package, file or manifest name.
 
 | Layer | Identifier |
 | --- | --- |
-| Axiell record | ref `PPCRI/D/4/2`, no Sierra ancestry |
-| Preservation identifier | `PPCRI/D/4/2` |
-| Storage | `digitised/PPCRI/D/4/2/v1` |
-| METS file / images | per ref, e.g. `PPCRI_D_4_2.xml`, `PPCRI_D_4_2_0001.jp2` |
-| METS record identifier | `PPCRI/D/4/2` |
-| Merge candidate | `calm-ref-no/PPCRI/D/4/2` (whether this stays `calm-ref-no` or becomes an Axiell type is part of open question 3) |
-| Public Work id | `mkt6dqe2` (newly minted, downstream) |
-| Canonical manifest | `/presentation/PPCRI/D/4/2` |
-| Redirects | `/presentation/mkt6dqe2` redirects to `/presentation/PPCRI/D/4/2` |
+| Axiell record | ref `PPCRI/D/4/2`, item-level and flagged for harvest, no Sierra ancestry |
+| Folio stub | `in00054321`, written by the RFC 090 sync, no predecessor |
+| Preservation identifier | `in00054321`, the stub's instance HRID |
+| Storage | `digitised/in00054321/v1` |
+| METS file / images | `in00054321.xml`, `in00054321_0001.jp2` |
+| METS record identifier | `in00054321` |
+| Merge candidate | `folio-instance-hrid/in00054321`, which reaches the stub's Folio work; the Axiell work's `folio-instance/<guid>` candidate merges the stub work into the Axiell work |
+| Public Work id | `mkt6dqe2`, the Axiell work's (newly minted, downstream) |
+| Canonical manifest | `/presentation/in00054321` |
+| Redirects | `/presentation/mkt6dqe2` redirects to `/presentation/in00054321` |
+
+Where the stub carries a predecessor b-number, as a migrated archive record that was digitised before the migration does, the item follows the first example and reuses the b-number.
 
 **Born-digital, Axiell-catalogued.** Through Archivematica, and unchanged from today in every respect.
 
@@ -415,18 +451,20 @@ After the catalogue pipeline migrates to Folio, **both** paths need the Folio-ta
 The **post-migration path additionally** depends on:
 
 1. the Folio HRID being confirmed as the preservation identifier, and its suffix convention defined (open question 1), since Goobi stamps both into filenames on day one,
-2. the `folio-instance` branch in the METS transformer (`MetsMergeCandidate`, plus the `mets/<folio-id>` own-identity in `MetsData`), and
+2. the `folio-instance-hrid` branch in the METS transformer (`MetsMergeCandidate`, plus the `mets/<hrid>` own-identity in `MetsData`), and
 3. the DDS recognising the new identifier form (shape-distinct classification plus the authoritative-source lookups in [DDS and DLCS changes](#dds-and-dlcs-changes)), coordinated with Digirati. This is a bounded DDS change, not the full RFC 081 programme.
 
 Cross-migration needs none of these: it reuses the b-number, keeps the transformer on `sierra-system-number`, and gives iiif-builder an identifier it already understands.
 
 ### Open questions
 
-1. **Confirming the Folio HRID, and the multi-volume suffix convention.** The form itself is proposed rather than open (see [The form of the new preservation identifier](#the-form-of-the-new-preservation-identifier)). Digital production confirmed on 2026-10-13 that their request lists are bib-level b-numbers and that they understand the HRID as the equivalent after migration. Formal sign-off on the form and on the suffix convention is still outstanding from digital production, Digirati and Internet Archive, and the suffix convention cannot be left implicit because Goobi stamps it into METS and JP2 filenames upstream of any service. The suffix convention is tracked in platform#6936.
-2. **Storage identifier and record identifier divergence.** Post-migration the storage `externalIdentifier` (P) need not be the same string as the METS record identifier (`folio-id`). Today both are the b-number, and whether iiif-builder and DLCS rely on the two being equal is unconfirmed: iiif-builder loads the package by its storage handle but derives Canvas and DLCS asset identifiers from file names recorded in the METS. Choosing the Folio HRID as P keeps the two equal and makes this question moot; any other scheme must answer it before the post-migration path ships.
-3. **Axiell ref stability across the CALM migration.** The born-digital story above assumes archival refs survive the move to Axiell Collections identically, in which case born-digital needs no change, ever. If refs can be restructured in Axiell, born-digital needs the same predecessor mechanism as b-numbers, and that mechanism is currently only specified for Sierra to Folio. Related: whether the METS merge candidate for Axiell-catalogued material stays `calm-ref-no` or becomes an Axiell identifier type, which touches the same transformer fallback.
+1. **Confirming the Folio HRID, and the multi-volume suffix convention.** The form itself is proposed rather than open (see [The form of the new preservation identifier](#the-form-of-the-new-preservation-identifier)). Digital production confirmed on 2026-10-13 that their request lists are bib-level b-numbers and that they understand the HRID as the equivalent after migration. Digirati proposed the suffix convention recorded in [The multi-volume suffix convention](#the-multi-volume-suffix-convention) on 2026-12-03. Formal sign-off on the form is still outstanding from digital production, Digirati and Internet Archive, and on the suffix convention from digital production and Intranda. The convention cannot be left implicit because Goobi stamps it into METS and JP2 filenames upstream of any service. It is tracked in platform#6936.
+2. **Storage identifier and record identifier divergence.** Post-migration the storage `externalIdentifier` (P) need not be the same string as the METS record identifier. Today both are the b-number, and whether iiif-builder and DLCS rely on the two being equal is unconfirmed: iiif-builder loads the package by its storage handle but derives Canvas and DLCS asset identifiers from file names recorded in the METS. Choosing the Folio HRID as P keeps the two equal and makes this question moot; any other scheme must answer it before the post-migration path ships.
+3. **Axiell ref stability across the CALM migration.** The born-digital story above assumes archival refs survive the move to Axiell Collections identically, in which case born-digital needs no change, ever. If refs can be restructured in Axiell, born-digital needs the same predecessor mechanism as b-numbers, and that mechanism is currently only specified for Sierra to Folio. Related: whether the METS merge candidate for born-digital material stays `calm-ref-no` or becomes an Axiell identifier type, which touches the same transformer fallback. Axiell-catalogued material digitised through Goobi does not use that fallback, because its METS names the stub's HRID.
 4. **The AV e-bib rule.** For AV the storage package was ingested under the e-bib's b-number rather than the physical bib's, because the merger attaches METS to the e-bib (platform#4876). A predecessor lookup from the physical record therefore returns the wrong b-number, and Goobi's lookup has to consult the linked e-bib, or what the storage service holds, before treating the item as new. Which record a request names for AV is undecided.
 5. **Which identifiers the hosted Z39.50 server can search.** Intranda's configuration-only route needs searches on the instance HRID and on the Sierra system number identifier. EBSCO are confirming the searchable fields; if either search is missing, Goobi uses the Folio REST API for that step. Axiell-synced stubs need the REST API in any case (see [Finding the predecessor](#finding-the-predecessor)), so Intranda's estimate should cover both routes.
+6. **The merge path for Axiell material digitised under a stub HRID.** The METS work meets the stub's Folio work on the HRID, and the stub work merges into the Axiell work through the candidate catalogue-pipeline#3935 added. Each step exists or is specified, but the three works have not been run through the matcher and merger together, and the merger has to choose the Axiell work as the target and fold the METS location onto it.
+7. **Archive records with no stub.** The sync writes stubs for item-level records flagged for harvest. Whether digital production ever digitise a record above item level as one package, and what flags a record for harvest when a digitisation request arrives before collections information have flagged it, are to be confirmed with digital production and collections information.
 
 ## Next steps
 
@@ -434,7 +472,7 @@ Cross-migration needs none of these: it reuses the b-number, keeps the transform
 2. **Intranda build the Folio pull and the identifier change in Goobi** described in [Proposal](#proposal), tracked in platform#6769 (the identifier change in platform#6937 and the pull in platform#6938): resolve by HRID or b-number, apply the predecessor rule, set 001 and 907, and name the process and package from the preservation identifier. Platform give Intranda a read-only account on the Folio test environment and a sample marc.xml built from real records, and digital production accept the result there.
 3. **Keep the platform export tool as the fallback** (platform#6411), built only if Intranda cannot deliver the Folio pull in time. Timing is not pressing: digital production have created enough Sierra records to work until March 2027 (Nicola Cook, 2026-10-13), so the first batch sourced from Folio is expected after that date and cross-migration reuse of b-numbers remains the live path until then. Whether any accession catalogued only in Folio is wanted for digitisation before March is an open residual.
 4. **Cross-migration first.** It is the lower-risk path: reuse the b-number, leave the METS transformer untouched, and lean on the RFC 083 predecessor relationship to keep canonical ids stable. It needs only the Folio-target merger rules (step 6).
-5. **Add the `folio-instance` transformer branch** (`MetsMergeCandidate`, `MetsData`), shape-gated so b-numbers and refs are unaffected.
+5. **Add the `folio-instance-hrid` transformer branch** (`MetsMergeCandidate`, `MetsData`), shape-gated so b-numbers and refs are unaffected.
 6. **Update the merger rules for Folio targets.** Add a `FolioInstance` predicate to `WorkPredicates`, an entry to `TargetPrecedence`, and a Folio target on the METS fold rule in `ItemsRule`, so that after migration a Folio work is selected as the merge target. Both paths need this; it does not touch the id_minter or the canonical id, and it is independent of the transformer change.
 7. **Scope the DDS recognition change with Digirati**: shape-distinct classification of the new form, authoritative-source lookups for generator and space, and committing to the Work-id redirect behaviour the DDS already provides as a contract.
 8. **Amend RFC 085** to invert its "Use the Work ID" position, as a deliverable of this RFC rather than a follow-up intention, so the two documents do not disagree in the interim.
@@ -446,11 +484,11 @@ Cross-migration needs none of these: it reuses the b-number, keeps the transform
 | Predecessor present? | Yes | No |
 | Signal | Sierra system number identifier on the Folio instance | No such identifier |
 | Preservation identifier (storage `externalIdentifier`) | Reused old b-number | The Folio HRID |
-| METS record identifier | b-number | `folio-id` |
-| METS merge candidate | `sierra-system-number/<old-b-number>` | `folio-instance/<folio-id>` |
+| METS record identifier | b-number | The Folio HRID |
+| METS merge candidate | `sierra-system-number/<old-b-number>` | `folio-instance-hrid/<hrid>` |
 | Folio-target merger rules | Required after migration | Required after migration |
 | Public work canonical id | Inherited via RFC 083 predecessor link | Newly minted downstream from `folio-instance` |
 | Canonical manifest URI | `/presentation/<b-number>` (unchanged) | `/presentation/<P>` |
 | Storage version history | Preserved (id unchanged) | Starts at v1 (new item, expected) |
 
-Axiell stubs follow the post-migration column, or the cross-migration column where the stub carries a predecessor b-number. AV and visual material stays on the Sierra route until it migrates to Axiell and reaches Folio through the sync.
+Axiell stubs follow the post-migration column, or the cross-migration column where the stub carries a predecessor b-number, and their public work is the Axiell work the stub merges into. AV and visual material stays on the Sierra route until it migrates to Axiell and reaches Folio through the sync.
