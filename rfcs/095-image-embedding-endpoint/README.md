@@ -57,17 +57,18 @@ The state machine reads the cache once at the start of a run and writes to it on
 
 ```mermaid
 flowchart TD
-    INITIAL[(images-initial)] --> FIND[find work<br/>15 minute window]
-    CACHE[(inference cache<br/>Iceberg tables)] -->|ids and URLs| FIND
-    FIND -->|hits| COPY[copy from cache]
-    FIND -->|misses, in partitions| TASK[inference manager]
-    CACHE -->|cached rows| COPY
-    COPY --> AUG[(images-augmented)]
-    IIIF[IIIF image server] -->|thumbnail| TASK
-    TASK <-->|batched| ENDPOINT[SigLIP 2 endpoint<br/>Machine Learning account]
+    INITIAL[("images-initial")] --> FIND["find work<br/>15 minute window"]
+    CACHE[("inference cache<br/>Iceberg tables")] -->|"ids and URLs"| FIND
+    FIND -->|"hits"| COPY["copy from cache"]
+    FIND -->|"misses in partitions"| TASK["inference manager"]
+    CACHE -->|"cached rows"| COPY
+    COPY --> AUG[("images-augmented")]
+    IIIF["IIIF image server"] -->|"thumbnail"| TASK
+    TASK -->|"batched"| SIGLIP["SigLIP 2 endpoint<br/>Machine Learning account"]
+    SIGLIP -->|"vectors"| TASK
     TASK --> AUG
-    TASK -->|new rows| STAGE[staged results in S3]
-    STAGE --> COMMIT[commit to cache]
+    TASK -->|"new rows"| STAGE["staged results in S3"]
+    STAGE --> COMMIT["commit to cache"]
     COMMIT --> CACHE
 ```
 
