@@ -11,7 +11,7 @@ Sierra/CALM → FOLIO/Axiell migration. It sets out the contract, the AWS archit
 authentication and cost model, the caching decision, and what a working prototype has already
 established.
 
-**Last modified:** 2026-10-06T14:27:30+00:00
+**Last modified:** 2026-12-04T15:30:00+00:00
 
 **Related RFCs:**
 
@@ -26,8 +26,8 @@ established.
   resolve and classify source identifier forms.
 - [RFC 091: Preservation identifiers across the LMS migration](https://github.com/wellcomecollection/docs/pull/159)
   (open PR): names the preservation identifier, records that it stays the canonical digital-object
-  identifier with nothing minted at ingest, and adds the digitisation ingest app as a consumer of
-  this API's reverse lookup (finding b-number predecessors). An earlier draft proposed extending
+  identifier with nothing minted at ingest. Goobi reads the b-number predecessor from the FOLIO
+  instance, so digitisation is not a consumer of this API. An earlier draft proposed extending
   this API with a secured mint endpoint; that extension is withdrawn and this API stays read-only.
 - [RFC 088: Migrating identity, requesting and items APIs from Sierra to FOLIO](https://github.com/wellcomecollection/docs/pull/153)
   (open PR): the requesting consumer. Its open question 1 (identifier translation for requesting)
@@ -73,7 +73,7 @@ inherited aliases. This shapes much of the contract.
 
 Canonical identifiers are the currency of the public catalogue. Source
 identifiers appear only at the unavoidable edges: **ingest** (the catalogue pipeline, which reads
-source records, and the digitisation ingest app of RFC 091) and the **FOLIO boundary** (holds are
+source records) and the **FOLIO boundary** (holds are
 placed on FOLIO item UUIDs). Everything between speaks canonical, for both works and items. The
 problem this API solves is that the internal consumers at those edges each need to round-trip
 between a canonical id and the source ids the underlying systems use. Without a shared service,
@@ -104,13 +104,6 @@ operations:
   they come from the catalogue API queried in canonical. RFC 088 lists the access mechanism for the
   translation as open (direct read, a service, or a sync); this API is the proposed *service*
   answer.
-- **The digitisation ingest app ([RFC 091](https://github.com/wellcomecollection/docs/pull/159)).**
-  At the start of an ingest the app reverse-looks-up `folio-instance/<folio-id>` with siblings to
-  find a `sierra-system-number` predecessor. A sibling found means the old b-number is reused as
-  the preservation identifier (cross-migration); none found means a new one is assigned
-  (post-migration). The registry is the system of record for predecessor relationships, so this
-  lookup is the authoritative signal. These fetches are mostly unique ids, which bears on the
-  caching question below.
 - **IIIF / the DDS ([RFC 085](https://github.com/wellcomecollection/docs/pull/143)), in a reduced
   role.** An earlier framing had the DDS as a primary consumer, resolving incoming b-number and
   CALM forms to the Work id that would become the canonical manifest URI. Under the RFC 091
@@ -497,8 +490,9 @@ still have an unsettled integration point.
 ## Next steps
 
 1. **Ratify the service answer with RFC 088** as the access mechanism for identifier translation
-   (open question 1 there). RFC 091 has since adopted this API for its predecessor lookup, and the
-   DDS's use narrows to source-identifier resolution (see [The consumers](#the-consumers)).
+   (open question 1 there). The DDS's use narrows to source-identifier resolution (see
+   [The consumers](#the-consumers)). RFC 091 no longer uses this API: Goobi reads the predecessor
+   from the FOLIO instance, and the registry stays the system of record that can cross-check it.
 2. **Settle the rest of the caching and cost question** (open question 8): the `max-age` values for
    the migration and post-switchover phases, the form of the `ETag`, and the cost-attribution
    mechanism.
