@@ -1,6 +1,7 @@
 # Fortnotes!
 
 Fortnightly updates about the work of the digital platform team.
+- [2026 December 09](20261209.md)
 - [2026 November 25](20261125.md)
 - [2026 November 11](20261111.md)
 - [2026 October 28](20261028.md)
