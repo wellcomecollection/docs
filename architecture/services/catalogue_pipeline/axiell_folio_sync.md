@@ -94,7 +94,7 @@ The Lambda runs outside a VPC and reaches the EBSCO-hosted FOLIO tenants over HT
 
 - [Sync README](https://github.com/wellcomecollection/catalogue-pipeline/blob/main/catalogue_graph/src/adapters/steps/axiell_folio_sync/README.md), which describes the current behaviour in detail
 - [Axiell to FOLIO field mappings](https://github.com/wellcomecollection/catalogue-pipeline/blob/main/catalogue_graph/docs/axiell-folio-field-mappings.md)
-- [RFC 090: CMS to LMS Sync](../../../rfcs/090-axiell-folio-sync/README.md), the original design. Where it differs from the README, the README describes what was built.
+- [RFC 090: CMS to LMS Sync](../../../rfcs/090-axiell-folio-sync/README.md), the design and the decisions behind it
 
 ## Repositories
 
