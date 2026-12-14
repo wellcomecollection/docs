@@ -22,7 +22,7 @@ The RFC was first written in June 2026 as a proposal. It has since been built, a
 - [Cost](#cost)
 - [Design decisions](#design-decisions)
 - [How the design changed](#how-the-design-changed)
-- [Open questions](#open-questions)
+- [Known limitations](#known-limitations)
 
 ## Background
 
@@ -186,33 +186,30 @@ The June 2026 proposal differed from what was built in these ways.
 - **Record identity.** The proposal gave each record a computed HRID (`AxC-instance-{guid}` and so on) and found records by HRID. It was then revised, for digitisation, to let FOLIO assign the instance HRID and to find instances through a GUID to instance mapping table. The build instead uses the GUID and values derived from it as the FOLIO ids (mapping 3.0.0, [catalogue-pipeline#3827](https://github.com/wellcomecollection/catalogue-pipeline/pull/3827)), which needs no table and no HRID of our own.
 - **Deletions.** The proposal treated tombstones as advisory and left the choice between suppressing and deleting open. Both tombstones and deletion facts now hard delete ([platform#6833](https://github.com/wellcomecollection/platform/issues/6833)).
 - **Selection.** Item-level gating, suppression on unticking Harvest, withheld records and hiding records that fail to map were added during the build.
-- **Ordering.** The proposal relied on a stale-write guard, comparing each record's Axiell timestamp with a watermark stored on the FOLIO record, and on a concurrency limit of one execution. Neither was built; see [Overlapping runs](#overlapping-runs).
+- **Ordering.** The proposal relied on a stale-write guard, comparing each record's Axiell timestamp with a watermark stored on the FOLIO record, and on a concurrency limit of one execution. Neither was built, and the risk is accepted; see [Overlapping runs](#overlapping-runs).
 - **Run reports.** The proposal wrote NDJSON success and failure manifests and a summary per run, kept for 90 days. The build writes one JSON report per run, kept for 365 days, with HTML and CSV failure lists beside it.
 - **Packaging.** The proposal gave the sync its own container image. It runs the catalogue pipeline's shared Lambda image instead.
 - **Stub marker.** The proposal marked stubs with an administrative note and a new statistical code. The build uses the `Synched by Axiell` instance status.
 - **Environments.** The UAT to test tenant sync was added so that the sync could be validated before production.
 
-## Open questions
+## Known limitations
 
 ### Overlapping runs
 
-Nothing stops two sync runs from writing the same record at once. A run usually finishes well within the 15-minute window, so overlap is rare, but a large changeset or a retried run could overlap the next one. An older change could then overwrite a newer one, which the next edit to the record would correct. A concurrency limit, or processing changesets in order, would close the gap.
-
-### Items whose status FOLIO controls
-
-A record hidden from discovery keeps its item status, so a hidden item can still show as Available to staff. Whether a discovery-suppressed item can be requested or circulated in FOLIO is still to be confirmed.
+Nothing stops two runs from the same source writing the same record at once, so an older change could overwrite a newer one. We accept this risk. Of the 1,000 executions from 1 October to 9 December 2026, half finished within 13 seconds and 95 per cent within 49 seconds, well inside the 15-minute gap between adapter runs. All 8 overlaps came on 6 and 7 October, when runs against the dev server were timing out and being retried. A run that times out is no longer retried, which removed the cause. If an overlap did corrupt a record, the next edit to it in Collections would correct it. A concurrency limit would remove the risk if the sync ever needs to handle much larger changesets.
 
 ### Item notes on the OAI-PMH feed
 
-The prototype found that item notes do not appear in the MARC that FOLIO generates from Inventory for the OAI-PMH feed, so the catalogue pipeline cannot see anything the sync writes as an item note. Nothing downstream needs them yet.
+The sync writes the current and normal Axiell locations as item notes. The prototype found that item notes do not appear in the MARC that FOLIO generates from Inventory for the OAI-PMH feed, so the catalogue pipeline cannot see them. Nothing in the catalogue pipeline uses them, so we accept this. Staff see the notes in FOLIO.
 
-### Stub requirements for Collections Information
+### Decisions tracked elsewhere
 
-Collections Information still have to decide:
+Collections Information own the remaining decisions about records for digitisation, recorded on [platform#6944](https://github.com/wellcomecollection/platform/issues/6944), and the sync changes that follow from them are in [platform#6771](https://github.com/wellcomecollection/platform/issues/6771). They are:
 
-1. the `655$a` vocabulary for migrated visual and AV records, and whether `351$c` will be `ITEM` for them;
-2. whether stubs are discovery-suppressed, or the public catalogue filters them another way;
-3. whether stubs may draw from the shared `in` HRID sequence, whose settings EBSCO manage, or need a prefix of their own, which must be settled before anything is stamped into file names or storage paths;
-4. whether museum and film records should reach the public catalogue through the Axiell transformer as soon as they enter the feed, or be held back;
-5. what `PID_other.non-URI_ID`, and so `907$a`, will carry for visual and AV records migrated from Sierra;
-6. the name of the tenant-defined identifier type for the Axiell RefNo.
+- whether a discovery-suppressed item can be requested and circulated in FOLIO, which matters because a hidden item keeps its status and can still show as Available to staff;
+- the material type, instance type and `655$a` values for each museum and film category;
+- whether a Moving Image Item and its Item part become one FOLIO item;
+- whether stubs may draw from the shared `in` HRID sequence, whose settings EBSCO manage, which must be settled before anything is stamped into file names or storage paths;
+- the name of the tenant-defined identifier type for the Axiell RefNo.
+
+Two earlier questions have been answered there: records not published to the web are synced hidden from discovery ([platform#6941](https://github.com/wellcomecollection/platform/issues/6941)), and migrated visual and AV records carry the Sierra b-number in 035 `(Bibliographic Number)`.

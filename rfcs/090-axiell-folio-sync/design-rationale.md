@@ -71,7 +71,7 @@ FOLIO accepts a client-supplied UUID as a record's id, and the Axiell GUID is al
 
 The proposal guarded against out-of-order writes in two ways: a stale-write guard, writing a record only if its Axiell timestamp was newer than a watermark stored on the FOLIO record, and a limit of one Step Functions execution at a time. Neither was built. FOLIO has no obvious field to hold the watermark, and Step Functions has no built-in limit on concurrent executions of a standard state machine, so either would have needed more machinery than the risk justified at first.
 
-The risk is that two runs overlap and an older change to a record overwrites a newer one. Runs usually finish well inside the 15-minute window, and the next edit to an affected record corrects it, so this is left as an [open question](README.md#overlapping-runs) rather than a defect.
+The risk is that two runs overlap and an older change to a record overwrites a newer one. Runs usually finish well inside the 15-minute window, and the next edit to an affected record corrects it, so the risk is accepted; the run history behind that is under [Overlapping runs](README.md#overlapping-runs).
 
 ## Error handling: per-record isolation
 
@@ -85,4 +85,4 @@ Some FOLIO instances are backed by MARC in Source Record Storage (SRS), for exam
 
 The sync creates Inventory-native instances (`source` is `FOLIO`, with no SRS record), which keeps the bibliographic fields editable through mod-inventory and the update path valid, and avoids a mixed estate where records behave differently on update.
 
-The catalogue pipeline harvests FOLIO over OAI-PMH with the `marc21_withholdings` prefix. For an Inventory-native instance, mod-oai-pmh generates the MARC from Inventory. The prototype confirmed that these instances can be updated through mod-inventory and reach the catalogue pipeline's FOLIO adapter, with item notes the one gap (see the [open question](README.md#item-notes-on-the-oai-pmh-feed)).
+The catalogue pipeline harvests FOLIO over OAI-PMH with the `marc21_withholdings` prefix. For an Inventory-native instance, mod-oai-pmh generates the MARC from Inventory. The prototype confirmed that these instances can be updated through mod-inventory and reach the catalogue pipeline's FOLIO adapter, with item notes the one gap (see [Item notes on the OAI-PMH feed](README.md#item-notes-on-the-oai-pmh-feed)).
