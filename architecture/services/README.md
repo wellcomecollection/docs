@@ -46,6 +46,7 @@ Services responsible for ingesting and processing data from various sources into
 - [mets_adapter](./catalogue_pipeline/mets_adapter.md) - Adapter for ingesting METS XML data.
 - [tei_adapter](./catalogue_pipeline/tei_adapter.md) - Adapter for ingesting TEI XML data.
 - [ebsco_adapter](./catalogue_pipeline/ebsco_adapter.md) - Adapter for ingesting data from EBSCO.
+- [axiell_folio_sync](./catalogue_pipeline/axiell_folio_sync.md) - Copies item-level records from Axiell Collections into FOLIO Inventory.
 - [reindexer](./catalogue_pipeline/reindexer.md) - The service for re-indexing catalogue data.
 
 ## Digital Workflow Services
