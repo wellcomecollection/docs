@@ -15,43 +15,52 @@ Failed records are reported to Collections Information, who correct them in Coll
 Collections is the master copy of each archive record. FOLIO needs an inventory record for every archive item that can be requested, circulated or digitised, so the sync keeps a set of three FOLIO records (an instance, a holdings record and an item) for each item-level Collections record. It runs after every Axiell adapter run, which harvests Collections over OAI-PMH every 15 minutes, and writes only what changed in that window.
 
 ```mermaid
-C4Container
-    title Axiell to FOLIO sync
+---
+title: Axiell to FOLIO sync, C4 container view
+---
+flowchart LR
+    staff["<b>Collections Information</b><br/>[Person]<br/>Catalogue archive records and fix<br/>records the sync reports as failed"]
+    axc["<b>Axiell Collections</b><br/>[Software System]<br/>Collections management system<br/>hosted by Axiell, live and UAT"]
 
-    Person(ci_staff, "Collections Information", "Catalogue archive records in Collections and fix records the sync reports as failed")
+    subgraph platform["Platform AWS account"]
+        direction LR
+        adapter["<b>Axiell adapter</b><br/>[Container: Step Functions, Lambda]<br/>Harvests changed records every<br/>15 minutes, reconciles deletions"]
+        tables[("<b>Adapter tables</b><br/>[Container: S3 Tables, Iceberg]<br/>Changesets, tombstones<br/>and superseded GUIDs")]
+        bus["<b>Pipeline event bus</b><br/>[Container: EventBridge]"]
+        sfn["<b>Sync state machine</b><br/>[Container: Step Functions]<br/>Chooses target and dry run,<br/>retries, alarms on failure"]
+        lambda["<b>Sync Lambda</b><br/>[Container: Python, Lambda]<br/>Selects, maps and writes records,<br/>then actions deletions"]
+        ssm[("<b>OKAPI credentials</b><br/>[Container: SSM SecureString]<br/>One set per FOLIO environment")]
+        reports[("<b>Run reports</b><br/>[Container: S3]<br/>One report per run, kept 365 days")]
+        notify["<b>Notifications</b><br/>[Container: SNS, AWS Chatbot]"]
+    end
 
-    System_Ext(axiell, "Axiell Collections", "Collections management system hosted by Axiell, live and UAT")
+    folio["<b>FOLIO</b><br/>[Software System]<br/>Library services platform hosted<br/>by EBSCO, production and test"]
+    slack["<b>Slack</b><br/>[Software System]<br/>Collections Information<br/>and platform channels"]
 
-    System_Boundary(platform_account, "Platform AWS Account") {
-        Container(adapter, "Axiell adapter", "Step Functions, Lambda", "Harvests changed records every 15 minutes and reconciles deleted ones")
-        ContainerDb(adapter_tables, "Adapter tables", "S3 Tables, Iceberg", "Changed records, tombstones and superseded GUIDs, by changeset")
-        Container(event_bus, "Pipeline event bus", "EventBridge", "Carries adapter completed events")
-        Container(sync_sfn, "Sync state machine", "Step Functions", "Chooses the FOLIO target and dry run, retries, alarms on failure")
-        Container(sync_lambda, "Sync Lambda", "Python, Lambda", "Selects, maps and writes records to FOLIO, then actions deletions")
-        ContainerDb(ssm, "OKAPI credentials", "SSM SecureString", "One set per FOLIO environment")
-        ContainerDb(reports, "Run reports", "S3", "One JSON report per run, plus failed record lists, kept 365 days")
-        Container(chatbot, "Notifications", "SNS, AWS Chatbot", "Failed records summary and execution alarms")
-    }
+    staff -->|"Catalogues records in"| axc
+    axc -->|"Harvested by<br/>[OAI-PMH, HTTPS]"| adapter
+    adapter -->|"Writes changesets to"| tables
+    adapter -->|"Publishes adapter completed to"| bus
+    bus -->|"Starts"| sfn
+    sfn -->|"Invokes"| lambda
+    tables -->|"Changed rows and<br/>deletions read by"| lambda
+    ssm -->|"Credentials read by"| lambda
+    lambda -->|"Creates, updates, suppresses<br/>and deletes records in<br/>[OKAPI REST, HTTPS]"| folio
+    lambda -->|"Writes reports to"| reports
+    lambda -->|"Failed records summary"| notify
+    sfn -->|"Failed execution alarms"| notify
+    notify -->|"Posts to"| slack
 
-    System_Ext(folio, "FOLIO", "Library services platform hosted by EBSCO, production and test tenants, OKAPI API")
-    System_Ext(slack, "Slack", "Collections Information and platform channels")
-
-    Rel(ci_staff, axiell, "Catalogues records in")
-    Rel(adapter, axiell, "Harvests changes from", "OAI-PMH, HTTPS")
-    Rel(adapter, adapter_tables, "Writes changesets to")
-    Rel(adapter, event_bus, "Publishes axiell.adapter.completed to")
-    Rel(event_bus, sync_sfn, "Starts")
-    Rel(sync_sfn, sync_lambda, "Invokes")
-    Rel(sync_lambda, adapter_tables, "Reads changed rows and deletions from")
-    Rel(sync_lambda, ssm, "Reads credentials from")
-    Rel(sync_lambda, folio, "Creates, updates, suppresses and deletes records in", "OKAPI REST, HTTPS")
-    Rel(sync_lambda, reports, "Writes run reports to")
-    Rel(sync_lambda, chatbot, "Sends failed records summary to")
-    Rel(sync_sfn, chatbot, "Alarms on failed executions to")
-    Rel(chatbot, slack, "Posts to")
-
-    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+    classDef person fill:#08427b,stroke:#073b6f,color:#fff
+    classDef container fill:#438dd5,stroke:#3c7fc0,color:#fff
+    classDef external fill:#999999,stroke:#8a8a8a,color:#fff
+    class staff person
+    class adapter,tables,bus,sfn,lambda,ssm,reports,notify container
+    class axc,folio,slack external
+    style platform fill:none,stroke:#444,stroke-dasharray:5 5
 ```
+
+The diagram uses C4 container notation drawn as a Mermaid flowchart, because Mermaid's C4 renderer cannot route this many relationships without overlaps. Dark blue is a person, light blue a container the platform team runs, and grey an external system.
 
 The sync is outbound only. The FOLIO adapter, documented separately, harvests FOLIO back into the catalogue pipeline, and Goobi looks up synced records in FOLIO when digital production create a process ([RFC 091](../../../rfcs/091-digitisation-ingest-identifiers/README.md)).
 
