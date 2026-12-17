@@ -235,13 +235,22 @@ For existing content this decision is maximally conservative. Every published `p
 
 ### The redirect contract
 
-The DDS continues its redirect function:
+The DDS redirects from a Work ID to the IIIF resource that presents that work's digital object:
 
-> Given a Work ID, `https://iiif.wellcomecollection.org/presentation/{workId}` redirects to `https://iiif.wellcomecollection.org/presentation/{preservationId}`.
+> Given the Work ID of a work with a digital object, `https://iiif.wellcomecollection.org/presentation/{workId}` redirects to `https://iiif.wellcomecollection.org/presentation/{preservationId}`. The same holds on the version-specific paths: `/presentation/v2/{workId}` redirects to `/presentation/v2/{preservationId}`, and `/presentation/v3/{workId}` to `/presentation/v3/{preservationId}`. A redirect never changes the path's version.
 
-For digitised content this is the current behaviour (`/presentation/zjytxny8` → `/presentation/b18035978`). It also already works for born-digital content where the DDS holds the mapping — [https://iiif.wellcomecollection.org/presentation/br2z6pzk](https://iiif.wellcomecollection.org/presentation/br2z6pzk) redirects to [https://iiif.wellcomecollection.org/presentation/SAIPA/E/6/7](https://iiif.wellcomecollection.org/presentation/SAIPA/E/6/7) today.
+This covers Manifests and Collections, for digitised and born-digital content alike:
 
-The catalogue API is the authoritative source for redirects from workIds to preservation identifiers at runtime, and the DDS holds the _current_ answer in the DDS's internal identity service's stored `CatalogueId`, which is populated from the catalogue API and **refreshed every time a package is reprocessed** (known-generator messages always re-take the write path, so a catalogue merge cannot silently let the redirect go stale). The Identifiers API complements this binding with source-id ↔ canonical-id translation, but does not replace it.
+- **A single item** redirects to its Manifest: [/presentation/zjytxny8](https://iiif.wellcomecollection.org/presentation/zjytxny8) → [/presentation/b18035978](https://iiif.wellcomecollection.org/presentation/b18035978), and for born-digital content [/presentation/br2z6pzk](https://iiif.wellcomecollection.org/presentation/br2z6pzk) → [/presentation/SAIPA/E/6/7](https://iiif.wellcomecollection.org/presentation/SAIPA/E/6/7).
+- **A multi-volume or multi-copy item** redirects to its Collection, never to one of its volumes: [/presentation/gpd6ycuy](https://iiif.wellcomecollection.org/presentation/gpd6ycuy) → [/presentation/b30777537](https://iiif.wellcomecollection.org/presentation/b30777537).
+- **Other identifiers of the same work** are treated the same way when nothing is published under them: a CALM reference, an archive reference in other casing, a b number in another form. Each redirects to the published form.
+- **The published form itself is never redirected.** A request for a preservation identifier that has nothing published under it is a 404, not a redirect to itself.
+
+The work page (`/works/{workId}`) is the canonical description of the work. The redirect only resolves the Work ID to the IIIF resource; clients should follow the catalogue API's digital location rather than construct the URL from the Work ID.
+
+**Where the answer comes from.** The DDS answers from its own records first: when it processes an item it stores the item's Work ID, taken from the catalogue API, and it **refreshes it every time the package is reprocessed**, so a catalogue merge that moves the item to another work is picked up on the next reprocess. These redirects are permanent (301). When the DDS's records do not know the identifier, it asks the catalogue API at request time and follows the work's IIIF digital location; these redirects are temporary (302), because the answer comes from the catalogue's current state rather than the DDS's records. The catalogue API remains the authoritative source; the Identifiers API complements it with source-id ↔ canonical-id translation but does not serve the redirect.
+
+**What the contract does not cover.** A work whose digital objects are in more than one package has no single target: the DDS's records cannot choose, and the redirect follows the work's IIIF digital location if it has one. A Work ID that the catalogue has deleted, or merged into another work, is not guaranteed to redirect until the item is reprocessed. Below the level of the Manifest or Collection (Canvases, ranges, annotations, images) nothing is redirected, for the reasons given above.
 
 ## New content
 
@@ -438,7 +447,7 @@ Still genuinely open:
 ## What we can do now (or soon)
 
 - Extend the DDS identity service (`PersistedIdentityService`) to consume the Identifiers API: qualified lookups, shape as candidate generation, results persisted once per identifier. This replaces the "start using a Wellcome Identity Service" item from the earlier version.
-- Commit to and audit the redirect contract: `presentation/{workId}` → `presentation/{preservationId}` for all content, verifying it holds uniformly across the born-digital estate.
+- The redirect contract is committed to and audited (December 2026): an audit asked for all 399 born-digital Manifests by Work ID and by every form of their reference, and the DDS was fixed where it failed ([iiif-builder #344](https://github.com/wellcomecollection/iiif-builder/pull/344)); the contract now holds on every presentation path ([iiif-builder #345](https://github.com/wellcomecollection/iiif-builder/pull/345)).
 - Agree the multi-volume suffix convention with digital production / Intranda, as part of confirming the preservation identifier scheme.
 - Write integration tests that verify Canvas IDs and Manifest URIs are byte-identical across the migration boundary for cross-migration content — the "migration is invisible at the IIIF layer" property of permutation 1 is testable now.
 - Optionally, and on its own merits: the digest work (DLCS digest storage, Canvas-to-hash maps, populate-on-demand from storage service manifests) as a robustness improvement for the insertion/re-shoot flaw. No longer migration-critical.
@@ -491,6 +500,6 @@ The risks of the earlier version — Canvas ID collisions from mixed naming sche
 
 1. Track RFC 091 to a merged conclusion, including confirmation of the preservation identifier scheme and its suffix convention (RFC 091 open questions 1 and 3 both land partly on DDS territory).
 2. Scope the DDS recognition and resolution changes with Digirati: shape-distinct classification, Identifiers API consumption, the extended redirect contract, and the sub-package resolution strategy described above.
-3. Audit the born-digital redirect coverage.
+3. Audit the born-digital redirect coverage. Done December 2026; see [The redirect contract](#the-redirect-contract).
 4. Add the cross-migration invariance integration tests.
 5. Decide separately, and without migration pressure, whether the digest/Canvas-persistence work is worth doing for its own sake.
