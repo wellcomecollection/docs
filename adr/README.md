@@ -28,3 +28,4 @@ An ADR records a a particular decision and contains the key information to under
 | [Service ownership](service_ownership.md) | Where service ownership is recorded, who is accountable for a service, and who decides what across its life. |
 | [Alert routing and severity](alert_routing.md) | Where alerts go, the three severities and what each asks of us, the Backplane Component and severity every alarm declares, and the decision on alarms that tell nobody. |
 | [Capacity and performance](capacity.md) | How we size services, who decides, the baselines we hold, load testing, and the quarterly demand review. |
+| [Sidecar images on moving env tags](sidecar_images.md) | Proposed: nightly sidecar rebuilds, consumers on `env.stage` and `env.prod` tags, and a hand-approved promotion to prod. |
