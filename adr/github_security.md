@@ -1,6 +1,6 @@
 # GitHub Security
 
-Last updated: 19/03/24
+Last updated: 21/12/26
 
 ---
 
@@ -29,4 +29,18 @@ In addition we will enable at the [organisation level security settings](https:/
 - Dependabot alerts for all repositories for medium, high & critical vulnerabilities idenitified in depenendency graphs for our services.
 - Automated PR raising by Dependabot for all repositories for all critical vulnerabilities.
 - Grouped security updates for all repositories to expedite testing and merging remediation PRs.
-- Secret scanning with push protection on all out repositories for supported secrets.
+- Secret scanning with push protection on all our public repositories, and on the private and internal repositories described below, for supported secrets.
+
+## Secret scanning on private and internal repositories
+
+Decided 21/12/26.
+
+Security settings are applied through the organisation's [code security configurations](https://github.com/organizations/wellcomecollection/settings/security_products). The "Wellcome Collection" configuration turns on secret scanning and push protection. Most private and internal repositories had instead been given the "Legacy - private/internal repositories" configuration, which has both turned off. A repository changed from public to internal is moved onto the legacy configuration automatically, so it loses secret scanning without anyone choosing that.
+
+On private and internal repositories, secret scanning needs a GitHub Advanced Security licence, which is charged for each active committer.
+
+We will:
+
+- Attach the "Wellcome Collection" configuration to every private or internal repository that holds code, infrastructure or deployment configuration.
+- Attach it to repositories that hold only documentation or inventory data for other teams when the owning team agrees, since their committers may add to the licence count.
+- Re-attach the configuration whenever a repository changes visibility, and check that secret scanning and push protection show as enabled afterwards.
