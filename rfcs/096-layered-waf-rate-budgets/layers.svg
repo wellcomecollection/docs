@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" width="860" height="470" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif">
+<title id="t">Traffic through the four WAF layers</title>
+<desc id="d">Six kinds of traffic travel down through four numbered layers. A reader passes every layer. A named crawler is stopped by layer 1, a single-network harvester by layer 2, a many-network fleet by layer 3, and a single heavy address by layer 4. A thin fleet under every threshold reaches the origin.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="220" y="40" font-size="13" text-anchor="middle" fill="#191919">A reader</text>
+<text x="334" y="40" font-size="13" text-anchor="middle" fill="#191919">A named</text>
+<text x="334" y="57" font-size="13" text-anchor="middle" fill="#191919">crawler</text>
+<text x="448" y="40" font-size="13" text-anchor="middle" fill="#191919">A single-network</text>
+<text x="448" y="57" font-size="13" text-anchor="middle" fill="#191919">harvester</text>
+<text x="562" y="40" font-size="13" text-anchor="middle" fill="#191919">A many-network</text>
+<text x="562" y="57" font-size="13" text-anchor="middle" fill="#191919">fleet</text>
+<text x="676" y="40" font-size="13" text-anchor="middle" fill="#191919">A single heavy</text>
+<text x="676" y="57" font-size="13" text-anchor="middle" fill="#191919">address</text>
+<text x="790" y="40" font-size="13" text-anchor="middle" fill="#191919">A thin</text>
+<text x="790" y="57" font-size="13" text-anchor="middle" fill="#191919">fleet</text>
+<rect x="170" y="120" width="670" height="30" rx="4" fill="#e8eef7" stroke="#6b7c93"/>
+<text x="158" y="140" font-size="13" text-anchor="end" fill="#191919">1  Lists and named bots</text>
+<rect x="170" y="190" width="670" height="30" rx="4" fill="#e8eef7" stroke="#6b7c93"/>
+<text x="158" y="210" font-size="13" text-anchor="end" fill="#191919">2  Identity</text>
+<rect x="170" y="260" width="670" height="30" rx="4" fill="#e8eef7" stroke="#6b7c93"/>
+<text x="158" y="280" font-size="13" text-anchor="end" fill="#191919">3  Shared budgets</text>
+<rect x="170" y="330" width="670" height="30" rx="4" fill="#e8eef7" stroke="#6b7c93"/>
+<text x="158" y="350" font-size="13" text-anchor="end" fill="#191919">4  Per-address limits</text>
+<rect x="170" y="405" width="670" height="30" rx="4" fill="#f2f2f2" stroke="#8a8a8a"/>
+<text x="158" y="425" font-size="13" text-anchor="end" fill="#191919">Origin</text>
+<line x1="220" y1="70" x2="220" y2="399" stroke="#257de0" stroke-width="3"/>
+<path d="M214,393 L220,403 L226,393 Z" fill="#257de0"/>
+<line x1="334" y1="70" x2="334" y2="116" stroke="#555" stroke-width="3"/>
+<line x1="323" y1="126" x2="345" y2="144" stroke="#c0392b" stroke-width="4"/>
+<line x1="323" y1="144" x2="345" y2="126" stroke="#c0392b" stroke-width="4"/>
+<line x1="448" y1="70" x2="448" y2="186" stroke="#555" stroke-width="3"/>
+<line x1="437" y1="196" x2="459" y2="214" stroke="#c0392b" stroke-width="4"/>
+<line x1="437" y1="214" x2="459" y2="196" stroke="#c0392b" stroke-width="4"/>
+<line x1="562" y1="70" x2="562" y2="256" stroke="#555" stroke-width="3"/>
+<line x1="551" y1="266" x2="573" y2="284" stroke="#c0392b" stroke-width="4"/>
+<line x1="551" y1="284" x2="573" y2="266" stroke="#c0392b" stroke-width="4"/>
+<line x1="676" y1="70" x2="676" y2="326" stroke="#555" stroke-width="3"/>
+<line x1="665" y1="336" x2="687" y2="354" stroke="#c0392b" stroke-width="4"/>
+<line x1="665" y1="354" x2="687" y2="336" stroke="#c0392b" stroke-width="4"/>
+<line x1="790" y1="70" x2="790" y2="399" stroke="#257de0" stroke-width="3"/>
+<path d="M784,393 L790,403 L796,393 Z" fill="#257de0"/>
+<text x="170" y="458" font-size="12" fill="#555">A cross marks the layer that stops each kind of traffic. Blue lines reach the origin.</text>
+</svg>

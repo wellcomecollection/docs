@@ -2,11 +2,11 @@
 
 ## Purpose
 
-This RFC proposes a four-layer design for the rate limiting rules in the wellcomecollection.org web ACL. The design replaces seven of the ten existing rate rules and stays within the AWS WAF limits. All four regions use the same rules apart from an exception for the UK.
+This RFC proposes a four-layer design for the rate limiting rules in the wellcomecollection.org web ACL. The design replaces six of the nine existing rate rules and stays within the AWS WAF limits. All four regions use the same rules apart from an exception for the UK.
 
 - The lists layer applies the allow and block lists and limits crawlers that identify themselves.
 - The identity layer looks for signs of automation and limits requests by TLS fingerprint and network.
-- The shared budgets limit total requests to work pages from each region.
+- The shared budgets limit total requests to work and concept pages from each region.
 - The per-address layer limits requests from each IP address.
 
 WAF checks every request for six distrust signals. Two are high signals.
@@ -25,14 +25,14 @@ A high signal gives a request high distrust, and WAF blocks it with a 403 in eve
 
 When traffic exceeds a budget, WAF issues a silent challenge, shows a CAPTCHA or refuses the request with a 429. The budgets give UK requests at most a silent challenge. The team needs to make two decisions, listed under [Open questions](#open-questions).
 
-**Last modified:** 2026-12-22T08:45:00+00:00
+**Last modified:** 2026-12-22T14:30:00+00:00
 
 **Status:** Draft for discussion.
 
 **Related:**
 
 - [platform-infrastructure#730](https://github.com/wellcomecollection/platform-infrastructure/issues/730) (private repository) contains the original plan to partition budgets by path and region.
-- [`cache/modules/wc_org_cloudfront/waf.tf`](https://github.com/wellcomecollection/wellcomecollection.org/blob/5009576/cache/modules/wc_org_cloudfront/waf.tf) defines the production web ACL. This RFC describes it as of commit 5009576.
+- [`cache/modules/wc_org_cloudfront/waf.tf`](https://github.com/wellcomecollection/wellcomecollection.org/blob/cfcf1e5/cache/modules/wc_org_cloudfront/waf.tf) defines the production web ACL. This RFC describes it as of commit cfcf1e5.
 - [wellcomecollection.org#13665](https://github.com/wellcomecollection/wellcomecollection.org/issues/13665) reviews the CAPTCHAs and challenges that readers see today.
 - [Crawlers, floods and fleets](https://stacks.wellcomecollection.org/crawlers-floods-and-fleets-a-year-of-keeping-our-digital-collections-open-10af777199c4) is a Stacks post about the traffic that led to the current rules.
 
@@ -78,16 +78,16 @@ The [glossary](#glossary) defines the technical terms.
 
 ## Background
 
-Since July 2026 we have added a rule to the [production web ACL](https://github.com/wellcomecollection/wellcomecollection.org/blob/5009576/cache/modules/wc_org_cloudfront/waf.tf) for each traffic incident. The Stacks post [Crawlers, floods and fleets](https://stacks.wellcomecollection.org/crawlers-floods-and-fleets-a-year-of-keeping-our-digital-collections-open-10af777199c4) describes that traffic. Each rule was based on measurements and worked for its incident, but the combined effect of the rules is hard to predict. They also use all ten rate-based rules that AWS allows in a web ACL ([AWS WAF quotas](https://docs.aws.amazon.com/waf/latest/developerguide/limits.html)). We have no rate rule left for the next incident.
+Since July 2026 we have added a rule to the [production web ACL](https://github.com/wellcomecollection/wellcomecollection.org/blob/cfcf1e5/cache/modules/wc_org_cloudfront/waf.tf) for each traffic incident. The Stacks post [Crawlers, floods and fleets](https://stacks.wellcomecollection.org/crawlers-floods-and-fleets-a-year-of-keeping-our-digital-collections-open-10af777199c4) describes that traffic. Each rule was based on measurements and worked for its incident, but the combined effect of the rules is hard to predict. They also use nine of the ten rate-based rules that AWS allows in a web ACL ([AWS WAF quotas](https://docs.aws.amazon.com/waf/latest/developerguide/limits.html)). One rate rule is left, and the last few incidents have each needed one.
 
 [platform-infrastructure#730](https://github.com/wellcomecollection/platform-infrastructure/issues/730) proposes splitting budgets by path and region and responding at set thresholds. This RFC extends that plan to use the TLS fingerprint, network and headers of each request.
 
 | | Today | Proposed |
 |---|---|---|
-| Rate rules | Ten rules written for individual incidents | Nine rules, most generated from one policy table. One slot is kept free for incidents. |
+| Rate rules | Nine rules written for individual incidents | Nine rules, most generated from one policy table. One slot is kept free for incidents. |
 | Regional protection | First visits from listed countries are always challenged ([wellcomecollection.org#13665](https://github.com/wellcomecollection/wellcomecollection.org/issues/13665)) | Requests are challenged only while work page traffic from their region is over a threshold |
 | Evidence about the client | Each header check blocks requests independently | Six signals set a distrust level |
-| Terraform | One file of 1,935 lines | A policy file and a file for each layer |
+| Terraform | One file of 1,938 lines | A policy file and a file for each layer |
 
 ## Goals and non-goals
 
@@ -103,6 +103,7 @@ These are out of scope.
 
 - The web ACL for the IIIF distribution
 - Fleets that keep every region, network and address under its limit. Caching is the way to handle these.
+- The search fleet that has sent 17,000 to 24,000 search requests an hour since 8 December 2026, at about one request per address. Search keeps its challenge and Bot Control, and a signature rule for this fleet is separate work.
 - Ways for bulk users to identify themselves, such as API keys, [Web Bot Auth](https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/) and [CC Signals](https://creativecommons.org/cc-signals/)
 
 ## Proposal
@@ -117,7 +118,7 @@ Each layer is a group of rules with its own Terraform file and range of prioriti
 |---|---|---|
 | 1 Lists and named bots | Is this client on an allow or block list, or a crawler that identifies itself? | `waf_layer_1_lists.tf` |
 | 2 Identity | Does this client look automated, and how many requests share its TLS fingerprint and network? | `waf_layer_2_identity.tf` |
-| 3 Shared budgets | How many requests for work pages is this region sending? | `waf_layer_3_shared_budgets.tf` |
+| 3 Shared budgets | How many requests for work and concept pages is this region sending? | `waf_layer_3_shared_budgets.tf` |
 | 4 Per-address limits | How many requests is this IP address sending? | `waf_layer_4_per_address.tf` |
 
 The figure shows how six kinds of traffic pass through the layers. A hole means that the layer does not stop that kind of traffic.
@@ -139,8 +140,8 @@ The identity layer checks each request for six distrust signals. Each signal is 
 
 | Signal | Level | Why? | Source | Status |
 |---|---|---|---|---|
-| Fabricated User-Agent (a browser User-Agent with no Accept-Language) | High | Every mainstream browser sends Accept-Language by default. HTTP libraries do not. | The existing `works-fabricated-ua-block` rule ([waf.tf](https://github.com/wellcomecollection/wellcomecollection.org/blob/5009576/cache/modules/wc_org_cloudfront/waf.tf)). It covers work, image and concept pages. | in use |
-| Chrome version below 100 | High | Chrome updates itself, so readers very rarely use versions this old. | The existing `search-legacy-ua-block` rule ([waf.tf](https://github.com/wellcomecollection/wellcomecollection.org/blob/5009576/cache/modules/wc_org_cloudfront/waf.tf)). It covers search pages. | in use |
+| Fabricated User-Agent (a browser User-Agent with no Accept-Language) | High | Every mainstream browser sends Accept-Language by default. HTTP libraries do not. | The existing `works-fabricated-ua-block` rule ([waf.tf](https://github.com/wellcomecollection/wellcomecollection.org/blob/cfcf1e5/cache/modules/wc_org_cloudfront/waf.tf)). It covers work, image and concept pages. | in use |
+| Chrome version below 100 | High | Chrome updates itself, so readers very rarely use versions this old. | The existing `search-legacy-ua-block` rule ([waf.tf](https://github.com/wellcomecollection/wellcomecollection.org/blob/cfcf1e5/cache/modules/wc_org_cloudfront/waf.tf)). It covers search pages. | in use |
 | Chrome or Edge User-Agent with no `sec-ch-ua` | Low | Chromium browsers send this client hint by default over HTTPS. Scripts that copy a Chrome User-Agent often leave it out. | A header check | needs measurement |
 | JA4 prefix that does not match a browser User-Agent | Low | The TLS handshake comes from the client's network library. Changing the User-Agent header does not change it. | A match on the start of the fingerprint (see [JA4 fingerprints](#ja4-fingerprints)) | needs testing |
 | Hosting network | Low | Readers usually browse from home, mobile and office networks. Requests from a data centre are more likely to be automated. | The hosting provider list in the AWS Anonymous IP group. That list omits AWS's own networks, so we need an extra network match for them ([IP reputation rule groups](https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-ip-rep.html)). | documented |
@@ -169,7 +170,7 @@ Challenge tokens and verified-bot labels do not affect the trust level. AWS WAF 
 
 ### Shared budgets
 
-Each region has one counter for its work pages. It covers `/works/<id>`, `/works/<id>/items` and `/works/<id>/images`. A crawler that requests a work and then its items adds to the same counter. Each counter has a lower and an upper threshold. Regions with similar traffic belong to the same size class and use the same thresholds.
+Each region has one counter for its work pages and one for its concept pages. The work counter covers `/works/<id>`, `/works/<id>/items` and `/works/<id>/images`, so a crawler that requests a work and then its items adds to the same counter. Concept pages (`/concepts/<id>`) have their own path class because the crawler waves that `concepts-budget` handles today send about one request per address from countries with no regional rule, so only a shared budget sees them. A path class needs no extra rate rule. At first both path classes use their region's thresholds. If concept pages have different normal peaks, they get their own sizes. Each counter has a lower and an upper threshold. Regions with similar traffic belong to the same size class and use the same thresholds.
 
 | Region | Size class | Strongest response to an ordinary request |
 |---|---|---|
@@ -259,7 +260,7 @@ AWS WAF allows ten rate-based rules in a web ACL and lists this as a fixed quota
 
 </details>
 
-A single rate rule can cover every region in a size class because WAF counts each combination of region and path class separately ([rate-based rule aggregation](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)). We can add a region or path class without using another rate rule. The design replaces seven rules: `concepts-budget`, `works-www-rate-limit`, `apac-fleet-rate-limit`, `apac-works-budget` and the three `geo-rate-limit` rules.
+A single rate rule can cover every region in a size class because WAF counts each combination of region and path class separately ([rate-based rule aggregation](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)). We can add a region or path class without using another rate rule. The design replaces six rules: `concepts-budget`, `bot-fleet-rate-limit`, `apac-works-budget` and the three `geo-rate-limit` rules.
 
 ## Alternatives considered
 
@@ -276,10 +277,11 @@ A single rate rule can cover every region in a size class because WAF counts eac
 - The shared budgets have no effect on readers while traffic from their region is under the lower threshold. Above it, most readers pass one silent challenge and receive a token for later requests.
 - When a region outside the UK is over its upper threshold, WAF refuses all but trusted requests for work pages from that region. This includes genuine readers. Other pages are unaffected. The first open question covers this trade-off.
 - The two high signals already block requests on the same pages today. Blocking pairs of low signals will be new and will apply even when traffic is normal.
+- A silent challenge reloads the page, so GA4 reports the landing as Direct rather than from its search engine or referring site. Removing the challenge on first visits from listed countries stops this while traffic is normal. It still happens to readers who land while their region is over its lower threshold.
 - One rate rule is available for the next incident.
 - The design adds about 330 WCU to the 1,500 to 1,900 that the web ACL uses today. The limit is 5,000. *(estimate, [to confirm](#unconfirmed-values))*
 - The team will need to maintain the signals and thresholds. [Maintenance](#maintenance) describes two alarms and a monthly review.
-- The 1,935-line Terraform file is split into a policy file and a file for each layer. Every rule gets a new priority number.
+- The 1,938-line Terraform file is split into a policy file and a file for each layer. Every rule gets a new priority number.
 
 ## Open questions
 
@@ -294,7 +296,7 @@ We need the team to decide the following.
 2.  Add labels for regions, paths, low signals and pairs of low signals. These do not affect any request. Measure how often readers match each signal and pair.
 3.  Add the shared budgets in count mode. Set the size classes and thresholds from a week of data.
 4.  Enforce the shared budgets. Remove the challenges on first visits from listed countries, the three `geo-rate-limit` rules, `concepts-budget` and `apac-works-budget`.
-5.  Add the identity budgets in count mode and then enforce them. Remove `apac-fleet-rate-limit` and `works-www-rate-limit`.
+5.  Add the identity budgets in count mode and then enforce them. Remove `bot-fleet-rate-limit`.
 6.  Start blocking pairs of low signals if the measurements show that readers rarely match them.
 
 The limit of ten rate rules affects steps 3 to 5. Each new rate rule has to replace an old one in the same change, unless we first compare them on the stage distribution.
@@ -337,7 +339,8 @@ locals {
   }
 
   path_classes = {
-    works = "^/works/[^/]+(/(items|images))?$"
+    works    = "^/works/[^/]+(/(items|images))?$"
+    concepts = "^/concepts/[^/]+$"
   }
 
   # Requests a minute for one region's work pages
@@ -443,7 +446,7 @@ custom_key {
 
 | Band | Rules | Labels read | Labels added |
 |---|---|---|---|
-| 100s | Classification | None | `region:*`, `size:*`, and `path:works` on work pages |
+| 100s | Classification | None | `region:*`, `size:*`, and `path:works` or `path:concepts` on work and concept pages |
 | 200s | Signals | `distrust:low` | `signal:*` for each match. `distrust:high` for a high signal, `distrust:low` for the first low signal and `distrust:pair` for a second |
 | 200s | Pairs, when active | `distrust:pair` | `distrust:high` |
 | 200s | High distrust block | `distrust:high` | None. This rule blocks |
@@ -534,7 +537,7 @@ The Terraform samples parse with HashiCorp's HCL parser. Their block and argumen
 
 ## JA4 fingerprints
 
-A JA4 fingerprint has three parts ([JA4 technical details](https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md)). This example is a Chrome fingerprint from the current [`waf.tf`](https://github.com/wellcomecollection/wellcomecollection.org/blob/5009576/cache/modules/wc_org_cloudfront/waf.tf). Identity layer rules match only on the first part.
+A JA4 fingerprint has three parts ([JA4 technical details](https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md)). This example is a Chrome fingerprint from the current [`locals.tf`](https://github.com/wellcomecollection/wellcomecollection.org/blob/cfcf1e5/cache/modules/wc_org_cloudfront/locals.tf). Identity layer rules match only on the first part.
 
 | Part | Use in the identity layer | What it holds |
 |---|---|---|
@@ -604,7 +607,7 @@ Each distrust signal has a level and a mode in `waf_policy.tf`. A signal in `obs
 
 ### Incident rules
 
-The identity layer does not contain specific fingerprints, browser versions or IP addresses. A rule that needs one of these is an incident rule and belongs in `waf_incidents.tf`. Each incident rule has a removal date. A `check` block compares that date with the date of each Terraform plan. The sample below describes the current `apac-fleet-rate-limit` rule.
+The identity layer does not contain specific fingerprints, browser versions or IP addresses. A rule that needs one of these is an incident rule and belongs in `waf_incidents.tf`. Each incident rule has a removal date. A `check` block compares that date with the date of each Terraform plan. The sample below describes the current `bot-fleet-rate-limit` rule.
 
 <details>
 <summary>Incident rule entry with a removal date check (19 lines)</summary>
@@ -613,9 +616,9 @@ The identity layer does not contain specific fingerprints, browser versions or I
 # waf_incidents.tf
 locals {
   incident_rules = {
-    apac_zh_cn_fleet = {
+    bot_fleet = {
       remove_by = "2027-03-01"
-      reason    = "Headless Chrome fleet on HK, SG and CN proxies, measured 2026-11-29"
+      reason    = "Headless Chrome fleet on HK, SG and CN proxies, matched again on its new JA4s on 2026-12-18"
     }
   }
 }
