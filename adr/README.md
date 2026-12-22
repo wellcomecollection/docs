@@ -21,7 +21,7 @@ An ADR records a a particular decision and contains the key information to under
 | [Logging](logging.md) | Best practices for logging in applications, including log levels and structured logging. |
 | [Secrets](secrets.md) | Guidelines for managing secrets in applications, including best practices for storing and accessing sensitive information. |
 | [Uptime monitoring with LogicMonitor](logicmonitor.md) | Overview of our LogicMonitor-based website uptime monitoring and how to manage it. |
-| [Base AMI updates](base_ami_updates.md) | A process for updating base AMIs in Wellcome Collection AWS accounts. |
+| [Base AMI updates](base_ami_updates.md) | How we build and distribute base AMIs with Image Builder, and when old builds are deleted. |
 | [Identity service for IIIF-Builder](iiif-builder-identity-service.md) | How IIIF-Builder (DDS) learns where and how digital objects are stored, given an identifier |
 | [Service levels](service_levels.md) | Our support hours, the user journeys that must work, and how we set and track availability targets. |
 | [Change model](change_model.md) | How we make production changes: the normal, standard and emergency routes, Terraform applies, the change record and change authority. |
