@@ -55,11 +55,10 @@ A weekly build adds two AMIs to every account that receives them, so old builds 
 
 ### How the policy is set up
 
-The policy selects builds by a tag that the pipeline puts on every image it produces. Selecting by recipe does not work for us, because the recipe version changes whenever a component changes and the policy then stops matching the builds made before it.
-
-In our testing, the number of builds to keep was counted among the builds already past the age, and builds younger than six months did not count towards it. We first set it to 10 as a safety margin. With weekly builds that meant nothing would be deleted until an eleventh build passed six months, and the policy ran daily for twelve days without removing anything. It is now 1.
-
-Image Builder may only delete a snapshot that carries its `CreatedBy` tag. The AWS managed policy for cross-account distribution lets Image Builder tag the AMI copy but not the snapshot behind it, which left snapshots behind in the receiving accounts. The distribution role in each account has an extra permission to tag snapshots, defined in [aws-account-infrastructure](https://github.com/wellcomecollection/aws-account-infrastructure/tree/main/modules/account_roles/image-builder) alongside the Recycle Bin rules and the role that lets the lifecycle policy delete copies in that account.
+- The policy selects builds by a tag that the pipeline puts on every image it produces, so it covers builds from every recipe version.
+- The number of builds to keep is 1. It is counted among the builds already past six months, and younger builds do not count towards it.
+- Image Builder only deletes a snapshot that carries its `CreatedBy` tag. The distribution role in each receiving account has permission to tag the snapshots of the copies it makes.
+- The Recycle Bin rules, the snapshot tagging permission and the role that lets the policy delete copies in an account are defined in [aws-account-infrastructure](https://github.com/wellcomecollection/aws-account-infrastructure/tree/main/modules/account_roles/image-builder).
 
 ### Limits
 
